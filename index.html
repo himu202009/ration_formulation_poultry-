@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Poultry Feed Optimization Matrix</title>
+    <style>
+        :root {
+            --excel-green: #107c41;
+            --excel-light: #f3fdf6;
+            --excel-border: #d1d1d1;
+            --text-main: #333333;
+            --header-bg: #f8f9fa;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #f4f5f7;
+            color: var(--text-main);
+        }
+        .container {
+            max-width: 1300px;
+            margin: 0 auto;
+            background: #ffffff;
+            padding: 25px;
+            border-radius: 4px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            border-top: 6px solid var(--excel-green);
+        }
+        .title-block {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--excel-border);
+            padding-bottom: 15px;
+            margin-bottom: 20px;
+        }
+        h1 {
+            font-size: 1.6rem;
+            color: var(--excel-green);
+            margin: 0;
+        }
+        .control-bar {
+            background: var(--header-bg);
+            border: 1px solid var(--excel-border);
+            padding: 15px 20px;
+            border-radius: 4px;
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            margin-bottom: 25px;
+            flex-wrap: wrap;
+        }
+        .control-bar label {
+            font-weight: 600;
+            font-size: 0.95rem;
+        }
+        .control-bar input {
+            padding: 6px 10px;
+            font-size: 1rem;
+            width: 120px;
+            border: 1px solid var(--excel-border);
+            border-radius: 3px;
+            text-align: right;
+        }
+        .btn-optimize {
+            background-color: var(--excel-green);
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            font-size: 0.95rem;
+            font-weight: 600;
+            border-radius: 3px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        .btn-optimize:hover {
+            background-color: #0a5c2f;
+        }
+        .grid-wrapper {
+            overflow-x: auto;
+            margin-bottom: 30px;
+            border: 1px solid var(--excel-border);
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.88rem;
+            background: white;
+            white-space: nowrap;
+        }
+        th, td {
+            border: 1px solid var(--excel-border);
+            padding: 8px 12px;
+            text-align: left;
+        }
+        th {
+            background-color: var(--header-bg);
+            font-weight: 600;
+            color: #444;
+            text-align: center;
+        }
+        .num {
+            text-align: right;
+            font-variant-numeric: tabular-nums;
+        }
+        .ing-name {
+            font-weight: 600;
+            background-color: #fafafa;
+        }
+        .calculated-weight {
+            background-color: var(--excel-light);
+            font-weight: 700;
+            color: var(--excel-green);
+        }
+        .standard-row {
+            background-color: #fff2cc;
+            font-weight: 700;
+        }
+        .mix-total-row {
+            background-color: #f2f2f2;
+            font-weight: 700;
+            border-top: 2px double var(--excel-border);
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="title-block">
+        <h1 id="uiMainTitle"></h1>
+        <span id="uiSubTitle" style="font-size: 0.85rem; color: #666;"></span>
+    </div>
+
+    <div class="control-bar">
+        <label id="uiLabelBatchSize" for="batchSize"></label>
+        <div>
+            <input type="number" id="batchSize" value="100" min="0.1" step="any" onkeydown="handleKeyPress(event)">
+            <span id="uiWeightUnit" style="font-weight: 600; margin-left: 5px;"></span>
+        </div>
+        <button id="uiBtnOptimize" class="btn-optimize" onclick="runOptimizationProcess()"></button>
+    </div>
+
+    <div class="grid-wrapper">
+        <table id="excelGrid">
+            <thead>
+                <tr>
+                    <th rowspan="2" id="thIngName"></th>
+                    <th rowspan="2" style="width: 90px;" id="thInclusion"></th>
+                    <th rowspan="2" style="width: 130px;" class="calculated-weight" id="thReqWeight"></th>
+                    <th colspan="6" id="thNutrientRef"></th>
+                </tr>
+                <tr>
+                    <th id="thCP"></th>
+                    <th id="thCa"></th>
+                    <th id="thP"></th>
+                    <th id="thMeth"></th>
+                    <th id="thLys"></th>
+                    <th id="thME"></th>
+                </tr>
+            </thead>
+            <tbody id="matrixBody">
+                <!-- Ingredients injected by JS -->
+            </tbody>
+            <tfoot>
+                <tr id="totalRow" class="mix-total-row"></tr>
+                <tr id="standardRow" class="standard-row"></tr>
+            </tfoot>
+        </table>
+    </div>
+</div>
+
+<script>
+    const textConfiguration = {
+        mainTitle: "Poultry Feed Formulation(Broiler Starter)",
+        subTitle: "",
+        labelBatchSize: "Target total feed Weight:",
+        weightUnit: "kg",
+        btnOptimize: "Calculate",
+        
+        // Table Headers
+        thIngredientName: "Ingredient Name",
+        thInclusionPct: "Inclusion<br>(%)",
+        thRequiredWeight: "Required Weight<br>To Mix",
+        thNutrientTableRef: "Calculated Nutrient Contribution Matrix",
+        
+        // Nutrient Column Headings
+        thCP: "CP (%)",
+        thCa: "Ca (%)",
+        thP: "P (%)",
+        thMeth: "Meth (%)",
+        thLys: "Lys (%)",
+        thME: "ME (kcal/kg)",
+
+        // Footer Row Titles
+        rowTotalOutput: "Total",
+        rowBenchmarkStandard: "Standard Reference"
+    };
+
+    // Absolute nutrient values per ingredient item
+    const ingredientsProfile = [
+        { name: "Maize / Corn", cp: 9.00, ca: 0.02, p: 0.25, meth: 0.19, lys: 0.26, me: 3320 },
+        { name: "Rice Polish (Auto Mill)", cp: 12.00, ca: 0.06, p: 1.30, meth: 0.25, lys: 0.60, me: 3100 },
+        { name: "Soybean Pure Oil", cp: 0.00, ca: 0.00, p: 0.00, meth: 0.00, lys: 0.00, me: 8800 },
+        { name: "Soybean Meal", cp: 43.50, ca: 0.20, p: 0.60, meth: 0.60, lys: 2.74, me: 2210 },
+        { name: "Fish Meal", cp: 62.00, ca: 5.50, p: 3.30, meth: 1.51, lys: 4.49, me: 2930 },
+        { name: "Limestone (LS)", cp: 0.00, ca: 38.00, p: 0.10, meth: 0.00, lys: 0.00, me: 0 },
+        { name: "DCP", cp: 0.00, ca: 23.00, p: 1.80, meth: 0.00, lys: 0.00, me: 0 },
+        { name: "Vitamin Premix", cp: 0.00, ca: 0.00, p: 0.00, meth: 0.00, lys: 0.00, me: 0 },
+        { name: "DL-Methionine (Meth)", cp: 0.00, ca: 0.00, p: 0.00, meth: 99.00, lys: 0.00, me: 0 },
+        { name: "L-Lysine (Lys)", cp: 0.00, ca: 0.00, p: 0.00, meth: 0.00, lys: 88.00, me: 0 },
+        { name: "Salt", cp: 0.00, ca: 0.00, p: 0.00, meth: 0.00, lys: 0.00, me: 0 }
+    ];
+
+    const exactStandards = { cp: 23.00, ca: 0.96, p: 0.48, meth: 0.56, lys: 1.28, me: 3000 };
+    let currentInclusions = [];
+
+    function getRandomArbitrary(min, max) {
+        return Math.random() * (max - min) + min;
+    }
+
+    function applyTextConfiguration() {
+        document.getElementById('uiMainTitle').innerText = textConfiguration.mainTitle;
+        document.getElementById('uiSubTitle').innerText = textConfiguration.subTitle;
+        document.getElementById('uiLabelBatchSize').innerText = textConfiguration.labelBatchSize;
+        document.getElementById('uiWeightUnit').innerText = textConfiguration.weightUnit;
+        document.getElementById('uiBtnOptimize').innerText = textConfiguration.btnOptimize;
+        
+        document.getElementById('thIngName').innerHTML = textConfiguration.thIngredientName;
+        document.getElementById('thInclusion').innerHTML = textConfiguration.thInclusionPct;
+        document.getElementById('thReqWeight').innerHTML = textConfiguration.thRequiredWeight;
+        document.getElementById('thNutrientRef').innerHTML = textConfiguration.thNutrientTableRef;
+        
+        document.getElementById('thCP').innerHTML = textConfiguration.thCP;
+        document.getElementById('thCa').innerHTML = textConfiguration.thCa;
+        document.getElementById('thP').innerHTML = textConfiguration.thP;
+        document.getElementById('thMeth').innerHTML = textConfiguration.thMeth;
+        document.getElementById('thLys').innerHTML = textConfiguration.thLys;
+        document.getElementById('thME').innerHTML = textConfiguration.thME;
+    }
+
+    function handleKeyPress(event) {
+        if (event.key === "Enter") {
+            runOptimizationProcess();
+        }
+    }
+
+    function runOptimizationProcess() {
+        solveRationMix();
+        calculateDynamicMatrix();
+    }
+
+    function solveRationMix() {
+        let bestError = Infinity;
+        let bestWeights = [];
+        
+        const bounds = [
+            { min: 48, max: 56 },    // Maize
+            { min: 3,  max: 8 },     // Rice Polish
+            { min: 1.5, max: 4.5 },  // Oil
+            { min: 24, max: 30 },    // SBM
+            { min: 6,  max: 12 },    // Fish Meal
+            { min: 0.5, max: 1.8 },  // LS
+            { min: 0.3, max: 1.5 },  // DCP
+            { min: 0.5, max: 0.5 },  // Premix fixed
+            { min: 0.05, max: 0.3 }, // Meth
+            { min: 0.05, max: 0.3 }, // Lys
+            { min: 0.5, max: 0.5 }   // Salt fixed
+        ];
+
+        for (let iteration = 0; iteration < 15000; iteration++) {
+            let tryPct = [];
+            let sum = 0;
+            
+            for(let i=0; i<bounds.length - 1; i++){
+                let r = getRandomArbitrary(bounds[i].min, bounds[i].max);
+                tryPct.push(r);
+                sum += r;
+            }
+            
+            let fixedSum = 99.5;
+            let scaleFactor = fixedSum / sum;
+            
+            let finalSum = 0;
+            for(let i=0; i<tryPct.length; i++) {
+                tryPct[i] = tryPct[i] * scaleFactor;
+                if(tryPct[i] < bounds[i].min) tryPct[i] = bounds[i].min;
+                if(tryPct[i] > bounds[i].max) tryPct[i] = bounds[i].max;
+                finalSum += tryPct[i];
+            }
+            tryPct.push(0.5);
+            finalSum += 0.5;
+
+            let correction = 100 / finalSum;
+            for(let i=0; i<tryPct.length; i++) tryPct[i] *= correction;
+
+            let cp=0, ca=0, p=0, meth=0, lys=0, me=0;
+            for(let i=0; i<tryPct.length; i++){
+                let w = tryPct[i] / 100;
+                cp += w * ingredientsProfile[i].cp;
+                ca += w * ingredientsProfile[i].ca;
+                p += w * ingredientsProfile[i].p;
+                meth += w * ingredientsProfile[i].meth;
+                lys += w * ingredientsProfile[i].lys;
+                me += w * ingredientsProfile[i].me;
+            }
+
+            let err = Math.pow(cp - exactStandards.cp, 2) * 50 + 
+                      Math.pow(me - exactStandards.me, 2) * 0.1 + 
+                      Math.pow(ca - exactStandards.ca, 2) * 100 + 
+                      Math.pow(p - exactStandards.p, 2) * 100 + 
+                      Math.pow(meth - exactStandards.meth, 2) * 100 + 
+                      Math.pow(lys - exactStandards.lys, 2) * 100;
+
+            if (err < bestError) {
+                bestError = err;
+                bestWeights = [...tryPct];
+            }
+        }
+        currentInclusions = bestWeights;
+    }
+
+    function calculateDynamicMatrix() {
+        const batchWeight = parseFloat(document.getElementById('batchSize').value) || 0;
+        const tbody = document.getElementById('matrixBody');
+        tbody.innerHTML = '';
+
+        let totals = { pct: 0, weight: 0, cp: 0, ca: 0, p: 0, meth: 0, lys: 0, me: 0 };
+
+        ingredientsProfile.forEach((ing, index) => {
+            const rowPct = currentInclusions[index] || 0;
+            const rowWeight = (rowPct / 100) * batchWeight;
+            
+            // Calculate dynamic real-time nutrient outputs based on inclusion share
+            const rowCP = (rowPct / 100) * ing.cp;
+            const rowCa = (rowPct / 100) * ing.ca;
+            const rowP = (rowPct / 100) * ing.p;
+            const rowMeth = (rowPct / 100) * ing.meth;
+            const rowLys = (rowPct / 100) * ing.lys;
+            const rowME = (rowPct / 100) * ing.me;
+
+            totals.pct += rowPct;
+            totals.weight += rowWeight;
+            totals.cp += rowCP;
+            totals.ca += rowCa;
+            totals.p += rowP;
+            totals.meth += rowMeth;
+            totals.lys += rowLys;
+            totals.me += rowME;
+
+            let displayWt = rowWeight >= 1 ? `${rowWeight.toFixed(3)} ${textConfiguration.weightUnit}` : `${(rowWeight * 1000).toFixed(1)} g`;
+
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td class="ing-name">${ing.name}</td>
+                <td class="num">${rowPct.toFixed(2)}%</td>
+                <td class="num calculated-weight">${displayWt}</td>
+                <td class="num">${rowCP > 0 ? rowCP.toFixed(3) : '-'}</td>
+                <td class="num">${rowCa > 0 ? rowCa.toFixed(3) : '-'}</td>
+                <td class="num">${rowP > 0 ? rowP.toFixed(3) : '-'}</td>
+                <td class="num">${rowMeth > 0 ? rowMeth.toFixed(3) : '-'}</td>
+                <td class="num">${rowLys > 0 ? rowLys.toFixed(3) : '-'}</td>
+                <td class="num">${rowME > 0 ? Math.round(rowME).toLocaleString() : '-'}</td>
+            `;
+            tbody.appendChild(tr);
+        });
+
+        // 1. Footer Calculated Totals Row (Sums all dynamic contributions above)
+        document.getElementById('totalRow').innerHTML = `
+            <td>${textConfiguration.rowTotalOutput}</td>
+            <td class="num">${totals.pct.toFixed(2)}%</td>
+            <td class="num">${totals.weight.toFixed(2)} ${textConfiguration.weightUnit}</td>
+            <td class="num">${totals.cp.toFixed(2)}%</td>
+            <td class="num">${totals.ca.toFixed(2)}%</td>
+            <td class="num">${totals.p.toFixed(2)}%</td>
+            <td class="num">${totals.meth.toFixed(2)}%</td>
+            <td class="num">${totals.lys.toFixed(2)}%</td>
+            <td class="num">${Math.round(totals.me).toLocaleString()}</td>
+        `;
+
+        // 2. Constant Benchmark Standard Reference (Yellow Row)
+        document.getElementById('standardRow').innerHTML = `
+            <td>${textConfiguration.rowBenchmarkStandard}</td>
+            <td class="num">-</td>
+            <td class="num">-</td>
+            <td class="num">${exactStandards.cp.toFixed(2)}%</td>
+            <td class="num">${exactStandards.ca.toFixed(2)}%</td>
+            <td class="num">${exactStandards.p.toFixed(2)}%</td>
+            <td class="num">${exactStandards.meth.toFixed(2)}%</td>
+            <td class="num">${exactStandards.lys.toFixed(2)}%</td>
+            <td class="num">${exactStandards.me.toLocaleString()}</td>
+        `;
+    }
+
+    window.onload = function() {
+        applyTextConfiguration();
+        currentInclusions = [54.87, 4.00, 2.26, 28.23, 8.00, 0.88, 0.50, 0.50, 0.16, 0.10, 0.50];
+        calculateDynamicMatrix();
+    };
+</script>
+
+</body>
+</html>
